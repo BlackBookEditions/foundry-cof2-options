@@ -94,7 +94,7 @@
   align-items: center;
   gap: 0.35em;
 }
-.cof2-item-skills .cof2-people-free-choice {
+.cof2-item-skills .cof2-free-choice {
   flex: 0 0 30px;
   width: 30px;
 }

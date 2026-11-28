@@ -14,6 +14,8 @@ import {
   onUpdatePath,
   onDeletePath,
   invalidatePathProfileIndex,
+  onCreateProfile,
+  onUpdateProfile,
 } from "./module/skills.mjs"
 import { injectProfileSkills, injectPeopleSkills } from "./module/item-sheets.mjs"
 
@@ -73,6 +75,10 @@ Hooks.on("renderCOCharacterSheet", wireSkillsTab)
 Hooks.on("createItem", onCreatePath)
 Hooks.on("updateItem", onUpdatePath)
 Hooks.on("deleteItem", onDeletePath)
+
+// Compétences au choix du joueur sur son profil principal (profil personnalisé, ex. Psionique)
+Hooks.on("createItem", onCreateProfile)
+Hooks.on("updateItem", onUpdateProfile)
 
 // Index voie → profil des voies hybrides : à reconstruire quand un profil ou une voie du monde change
 for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, invalidatePathProfileIndex)

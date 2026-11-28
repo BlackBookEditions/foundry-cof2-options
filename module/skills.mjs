@@ -48,6 +48,16 @@ export function getProfileSkills(profile) {
   return PROFILE_SKILLS[profile?.system?.slug]?.full ?? []
 }
 
+/** Nombre entier positif d'un flag, 0 sinon. */
+function positiveInt(value) {
+  return Number.isInteger(value) && value > 0 ? value : 0
+}
+
+/** Nombre de compétences maîtrisées au choix du joueur, en plus de `getProfileSkills` (flag `profileFreeChoice`). */
+export function getProfileFreeChoice(profile) {
+  return positiveInt(profile?.flags?.[MODULE_ID]?.[FLAGS.profileFreeChoice])
+}
+
 /**
  * Compétences de peuple d'une voie de peuple : celles réglées par le MJ sur la fiche de la voie (flags
  * `peopleSkills` et `peopleFreeChoice`), sinon la table du Livre des règles (`PEOPLE_SKILLS`, par slug).
@@ -56,7 +66,7 @@ export function getProfileSkills(profile) {
 export function getPeopleSkillsEntry(path) {
   const flags = path?.flags?.[MODULE_ID] ?? {}
   const skills = knownSkills(flags[FLAGS.peopleSkills])
-  const freeChoice = Number.isInteger(flags[FLAGS.peopleFreeChoice]) && flags[FLAGS.peopleFreeChoice] > 0 ? flags[FLAGS.peopleFreeChoice] : 0
+  const freeChoice = positiveInt(flags[FLAGS.peopleFreeChoice])
   if (skills.length || freeChoice) return { skills, freeChoice }
   return PEOPLE_SKILLS[path?.system?.slug] ?? null
 }
@@ -64,7 +74,13 @@ export function getPeopleSkillsEntry(path) {
 /** @returns {Set<string>} L'ensemble des compétences maîtrisées par l'acteur. */
 export function getMasteredSkills(actor) {
   const mastered = new Set()
-  for (const skillId of getProfileSkills(actor.system?.profile)) mastered.add(skillId)
+  const profile = actor.system?.profile
+  for (const skillId of getProfileSkills(profile)) mastered.add(skillId)
+  // Choix du joueur, valable seulement pour le profil sur lequel il a été fait
+  const profileChoice = actor.getFlag(MODULE_ID, FLAGS.profileChoice)
+  if (profile?.uuid && profileChoice?.profileUuid === profile.uuid) {
+    for (const skillId of knownSkills(profileChoice.chosen)) mastered.add(skillId)
+  }
   const hybridChoices = actor.getFlag(MODULE_ID, FLAGS.hybridChoices) ?? []
   for (const entry of hybridChoices) {
     for (const skillId of entry.skills ?? []) mastered.add(skillId)
@@ -370,7 +386,10 @@ async function buildPathProfileIndex() {
     const system = entry.system
     if (entry.type === "path" && system?.slug) pathSlugs.set(entry.uuid, system.slug)
     else if (entry.type === "profile" && system?.slug) {
-      profiles.push({ slug: system.slug, name: entry.name, skills: getProfileSkills(entry), paths: system.paths ?? [] })
+      // Profil sans liste mais avec un choix libre : l'hybride choisit parmi toutes les compétences
+      let skills = getProfileSkills(entry)
+      if (!skills.length && getProfileFreeChoice(entry)) skills = Object.keys(SKILLS)
+      profiles.push({ slug: system.slug, name: entry.name, skills, paths: system.paths ?? [] })
     }
   }
 
@@ -521,6 +540,66 @@ export async function onDeletePath(item, options, userId) {
   }
 
   if (Object.keys(updates).length > 0) await actor.update(updates)
+}
+
+// #endregion
+
+// #region Choix du joueur sur le profil principal
+
+/**
+ * Propose au joueur les compétences au choix de son profil principal (flag `profileFreeChoice` du profil,
+ * ex. Psionique) et les enregistre sur l'acteur. Les choix déjà faits pour ce profil sont repris s'ils
+ * restent valables et en même nombre ; sinon la fenêtre s'ouvre. Fenêtre fermée : aucun choix enregistré,
+ * elle sera reproposée à la prochaine modification du profil.
+ */
+async function maybeChooseProfileSkills(actor, profile) {
+  if (actor.system?.profile?.id !== profile.id) return
+  const count = getProfileFreeChoice(profile)
+  const fixed = getProfileSkills(profile)
+  const current = actor.getFlag(MODULE_ID, FLAGS.profileChoice)
+  const previous = current && current.profileUuid === profile.uuid ? knownSkills(current.chosen).filter((id) => !fixed.includes(id)) : []
+
+  if (count === 0) {
+    if (current) await actor.update({ [`flags.${MODULE_ID}.${FLAGS.profileChoice}`]: null })
+    return
+  }
+  if (previous.length === count) {
+    if (previous.length !== (current.chosen ?? []).length) {
+      await actor.update({ [`flags.${MODULE_ID}.${FLAGS.profileChoice}`]: { profileUuid: profile.uuid, chosen: previous } })
+    }
+    return
+  }
+
+  const imposed = fixed.map((id) => game.i18n.localize(`COF2OPTIONS.skills.${id}`)).join(", ")
+  const chosen = await promptSkillChoice({
+    title: game.i18n.localize("COF2OPTIONS.dialogs.profileChoice.title"),
+    hint: imposed
+      ? game.i18n.format("COF2OPTIONS.dialogs.profileChoice.hint", { profile: profile.name, skills: imposed, count })
+      : game.i18n.format("COF2OPTIONS.dialogs.profileChoice.hintFree", { profile: profile.name, count }),
+    candidates: Object.keys(SKILLS).filter((id) => !fixed.includes(id)),
+    count,
+  })
+  await actor.update({ [`flags.${MODULE_ID}.${FLAGS.profileChoice}`]: chosen?.length ? { profileUuid: profile.uuid, chosen } : null })
+}
+
+/**
+ * Hooks `createItem` / `updateItem` d'un profil de personnage : choix du joueur à l'ajout du profil, et de
+ * nouveau quand le MJ modifie les compétences du profil du personnage.
+ */
+export async function onCreateProfile(item, options, userId) {
+  if (!isSkillSystemEnabled()) return
+  if (game.user.id !== userId) return
+  if (item.type !== "profile" || item.parent?.type !== "character") return
+  await maybeChooseProfileSkills(item.parent, item)
+}
+
+export async function onUpdateProfile(item, changes, options, userId) {
+  if (!isSkillSystemEnabled()) return
+  if (game.user.id !== userId) return
+  if (item.type !== "profile" || item.parent?.type !== "character") return
+  const flagChanges = changes.flags?.[MODULE_ID] ?? {}
+  if (![FLAGS.masteredSkills, FLAGS.profileFreeChoice].some((key) => key in flagChanges)) return
+  await maybeChooseProfileSkills(item.parent, item)
 }
 
 // #endregion

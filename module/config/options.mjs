@@ -18,10 +18,12 @@ export const FLAGS = {
   skillPointsSpent: "skillPointsSpent", // Number : total de points de compétence dépensés à vie
   hybridChoices: "hybridChoices", // [{ pathUuid, profileSlug, skills: string[] }] : compétences choisies à l'ouverture d'une voie hors profil
   peopleGrant: "peopleGrant", // { pathUuid, slug: string, skills: string[], chosen?: string[] } : maîtrise accordée par la voie de peuple (rang 1), slug = celui de la voie, chosen = choix libres du joueur
+  profileChoice: "profileChoice", // { profileUuid, chosen: string[] } : compétences choisies par le joueur pour son profil principal
   capacityTrades: "capacityTrades", // string[] : id des capacités dont le bonus (rang + 2) est échangé contre des points de compétence
 
   // Sur un item profil, réglé par le MJ (prime sur PROFILE_SKILLS)
   masteredSkills: "masteredSkills", // string[] : compétences maîtrisées par le profil
+  profileFreeChoice: "profileFreeChoice", // Number : compétences maîtrisées au choix du joueur en plus
 
   // Sur un item voie de peuple, réglé par le MJ (prime sur PEOPLE_SKILLS)
   peopleSkills: "peopleSkills", // string[] : compétences de peuple imposées

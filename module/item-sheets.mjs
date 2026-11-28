@@ -1,6 +1,6 @@
 import { MODULE_ID, FLAGS } from "./config/options.mjs"
 import { SKILLS } from "./config/skills.mjs"
-import { isSkillSystemEnabled, getProfileSkills, getPeopleSkillsEntry } from "./skills.mjs"
+import { isSkillSystemEnabled, getProfileSkills, getProfileFreeChoice, getPeopleSkillsEntry } from "./skills.mjs"
 
 /**
  * Compétences maîtrisées réglables par le MJ sur la fiche d'un profil, et compétences de peuple sur la
@@ -45,6 +45,25 @@ function wireSkillCheckboxes(container, item, flagKey, editable) {
   )
 }
 
+/** Champ « Compétences au choix du joueur » (nombre), libellé et aide sous `COF2OPTIONS.item.<i18nGroup>`. */
+function freeChoiceField(i18nGroup, value, editable) {
+  return `<div class="form-group">
+    <label data-tooltip="${game.i18n.localize(`COF2OPTIONS.item.${i18nGroup}.freeChoiceHint`)}">${game.i18n.localize(`COF2OPTIONS.item.${i18nGroup}.freeChoice`)}</label>
+    <div class="form-fields">
+      <input type="number" class="cof2-free-choice" value="${value}" min="0" max="${Object.keys(SKILLS).length}" step="1"${editable ? "" : " disabled"} />
+    </div>
+  </div>`
+}
+
+/** Enregistre le nombre de compétences au choix dans le flag `flagKey` de l'item. */
+function wireFreeChoiceField(container, item, flagKey) {
+  container.querySelector(".cof2-free-choice").addEventListener("change", (event) => {
+    event.stopPropagation()
+    const value = Math.max(0, Math.trunc(Number(event.currentTarget.value) || 0))
+    item.setFlag(MODULE_ID, flagKey, value)
+  })
+}
+
 /**
  * Grille des colonnes de l'onglet Détails (`.half-panel` : 3 colonnes pour un profil, 2 pour une voie).
  * Le bloc y est ajouté sur une ligne pleine largeur, sous les colonnes, pour ne pas élargir l'une d'elles
@@ -70,9 +89,12 @@ export function injectProfileSkills(application, element) {
     `<div class="cof2-item-skills">
       <h4 class="form-header" data-tooltip="${game.i18n.localize("COF2OPTIONS.item.profileSkills.hint")}">${game.i18n.localize("COF2OPTIONS.item.profileSkills.title")}</h4>
       <div class="cof2-item-skills-grid">${skillCheckboxes(selected, editable)}</div>
+      ${freeChoiceField("profileSkills", getProfileFreeChoice(item), editable)}
     </div>`,
   )
-  wireSkillCheckboxes(panel.querySelector(".cof2-item-skills"), item, FLAGS.masteredSkills, editable)
+  const container = panel.querySelector(".cof2-item-skills")
+  wireSkillCheckboxes(container, item, FLAGS.masteredSkills, editable)
+  wireFreeChoiceField(container, item, FLAGS.profileFreeChoice)
 }
 
 /** Hook `renderCoPathSheet` : bloc « Compétences de peuple » d'une voie de peuple, sous les colonnes de l'onglet Détails. */
@@ -92,19 +114,10 @@ export function injectPeopleSkills(application, element) {
     `<div class="cof2-item-skills">
       <h4 class="form-header" data-tooltip="${game.i18n.localize("COF2OPTIONS.item.peopleSkills.hint")}">${game.i18n.localize("COF2OPTIONS.item.peopleSkills.title")}</h4>
       <div class="cof2-item-skills-grid">${skillCheckboxes(selected, editable)}</div>
-      <div class="form-group">
-        <label data-tooltip="${game.i18n.localize("COF2OPTIONS.item.peopleSkills.freeChoiceHint")}">${game.i18n.localize("COF2OPTIONS.item.peopleSkills.freeChoice")}</label>
-        <div class="form-fields">
-          <input type="number" class="cof2-people-free-choice" value="${freeChoice}" min="0" max="22" step="1"${editable ? "" : " disabled"} />
-        </div>
-      </div>
+      ${freeChoiceField("peopleSkills", freeChoice, editable)}
     </div>`,
   )
   const container = panel.querySelector(".cof2-item-skills")
   wireSkillCheckboxes(container, item, FLAGS.peopleSkills, editable)
-  container.querySelector(".cof2-people-free-choice").addEventListener("change", (event) => {
-    event.stopPropagation()
-    const value = Math.max(0, Math.trunc(Number(event.currentTarget.value) || 0))
-    item.setFlag(MODULE_ID, FLAGS.peopleFreeChoice, value)
-  })
+  wireFreeChoiceField(container, item, FLAGS.peopleFreeChoice)
 }

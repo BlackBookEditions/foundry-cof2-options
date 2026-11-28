@@ -61,7 +61,9 @@
     "item": {
       "profileSkills": {
         "title": "Compétences maîtrisées",
-        "hint": "Compétences maîtrisées par un personnage de ce profil, et proposées à l'ouverture d'une de ses voies par un autre profil. Par défaut, les cases reprennent la liste du Livre des règles (aucune case pour un profil absent du livre). Dès qu'une case est modifiée, seules les cases cochées comptent, et une correction ultérieure de la liste du livre ne s'applique plus à ce profil. Tout décocher revient à la liste du livre."
+        "hint": "Compétences maîtrisées par un personnage de ce profil, et proposées à l'ouverture d'une de ses voies par un autre profil. Par défaut, les cases reprennent la liste du Livre des règles (aucune case pour un profil absent du livre). Dès qu'une case est modifiée, seules les cases cochées comptent, et une correction ultérieure de la liste du livre ne s'applique plus à ce profil. Tout décocher (et 0 compétence au choix) revient à la liste du livre. Sur le profil d'un personnage, une modification met à jour ses compétences maîtrisées.",
+        "freeChoice": "Compétences au choix du joueur",
+        "freeChoiceHint": "Nombre de compétences que le joueur choisit lui-même, en plus des compétences cochées, quand le profil est ajouté à son personnage (ex. Psionique). Les choix sont enregistrés sur le personnage. 0 : seules les compétences cochées sont maîtrisées."
       },
       "peopleSkills": {
         "title": "Compétences de peuple",
@@ -76,6 +78,11 @@
       "hybridChoice": {
         "title": "Compétences hybrides",
         "hint": "Cette voie est issue du profil {profile}. Choisissez {count} compétence(s) dont vous obtenez la maîtrise."
+      },
+      "profileChoice": {
+        "title": "Compétences du profil",
+        "hint": "Le profil {profile} vous donne la maîtrise de : {skills}. Choisissez {count} compétence(s) de plus.",
+        "hintFree": "Choisissez {count} compétence(s) maîtrisée(s) par le profil {profile}."
       },
       "peopleChoice": {
         "title": "Compétence de peuple",
