@@ -13,7 +13,9 @@ import {
   onCreatePath,
   onUpdatePath,
   onDeletePath,
+  invalidatePathProfileIndex,
 } from "./module/skills.mjs"
+import { injectProfileSkills, injectPeopleSkills } from "./module/item-sheets.mjs"
 
 Hooks.once("init", () => {
   console.info("COF2 Options | Initialisation du module...")
@@ -71,3 +73,10 @@ Hooks.on("renderCOCharacterSheet", wireSkillsTab)
 Hooks.on("createItem", onCreatePath)
 Hooks.on("updateItem", onUpdatePath)
 Hooks.on("deleteItem", onDeletePath)
+
+// Index voie → profil des voies hybrides : à reconstruire quand un profil ou une voie du monde change
+for (const hook of ["createItem", "updateItem", "deleteItem"]) Hooks.on(hook, invalidatePathProfileIndex)
+
+// Injection UI : compétences maîtrisées réglables sur les fiches profil et voie de peuple (profils hors Livre des règles)
+Hooks.on("renderCoProfileSheet", injectProfileSkills)
+Hooks.on("renderCoPathSheet", injectPeopleSkills)

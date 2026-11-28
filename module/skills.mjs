@@ -31,13 +31,40 @@ export function getPrimaryProfileSlug(actor) {
 
 // #region Maîtrise
 
+/** Ne garde que les identifiants de compétence connus (flag saisi à la main ou ancien). */
+function knownSkills(list) {
+  return Array.isArray(list) ? list.filter((id) => id in SKILLS) : []
+}
+
+/**
+ * Compétences maîtrisées par un profil : celles cochées par le MJ sur la fiche du profil (flag
+ * `masteredSkills`), sinon la liste du Livre des règles (`PROFILE_SKILLS`, par slug). Accepte un item
+ * ou une entrée d'index de compendium (`{ flags, system }`).
+ * @returns {string[]}
+ */
+export function getProfileSkills(profile) {
+  const custom = knownSkills(profile?.flags?.[MODULE_ID]?.[FLAGS.masteredSkills])
+  if (custom.length) return custom
+  return PROFILE_SKILLS[profile?.system?.slug]?.full ?? []
+}
+
+/**
+ * Compétences de peuple d'une voie de peuple : celles réglées par le MJ sur la fiche de la voie (flags
+ * `peopleSkills` et `peopleFreeChoice`), sinon la table du Livre des règles (`PEOPLE_SKILLS`, par slug).
+ * @returns {{ skills: string[], freeChoice?: number }|null}
+ */
+export function getPeopleSkillsEntry(path) {
+  const flags = path?.flags?.[MODULE_ID] ?? {}
+  const skills = knownSkills(flags[FLAGS.peopleSkills])
+  const freeChoice = Number.isInteger(flags[FLAGS.peopleFreeChoice]) && flags[FLAGS.peopleFreeChoice] > 0 ? flags[FLAGS.peopleFreeChoice] : 0
+  if (skills.length || freeChoice) return { skills, freeChoice }
+  return PEOPLE_SKILLS[path?.system?.slug] ?? null
+}
+
 /** @returns {Set<string>} L'ensemble des compétences maîtrisées par l'acteur. */
 export function getMasteredSkills(actor) {
   const mastered = new Set()
-  const primarySlug = getPrimaryProfileSlug(actor)
-  if (primarySlug && PROFILE_SKILLS[primarySlug]) {
-    for (const skillId of PROFILE_SKILLS[primarySlug].full) mastered.add(skillId)
-  }
+  for (const skillId of getProfileSkills(actor.system?.profile)) mastered.add(skillId)
   const hybridChoices = actor.getFlag(MODULE_ID, FLAGS.hybridChoices) ?? []
   for (const entry of hybridChoices) {
     for (const skillId of entry.skills ?? []) mastered.add(skillId)
@@ -329,46 +356,55 @@ export function wireSkillsTab(application, element) {
 let pathProfileIndexPromise = null
 
 /**
- * Index inversé voie → slug du profil propriétaire, construit depuis `ProfileData.paths`.
+ * Index inversé voie → profil propriétaire (`{ slug, name, skills }`), construit depuis `ProfileData.paths`.
  * Les clés sont les `system.slug` des voies : `ProfileData.paths` référence les voies du monde ou du
  * compendium, alors que la voie posée sur l'acteur est une copie incorporée (UUID `Actor.x.Item.y`),
- * dont seul le slug permet de retrouver l'original.
+ * dont seul le slug permet de retrouver l'original. `skills` tient compte des compétences cochées par le
+ * MJ sur le profil (cf. `getProfileSkills`) ; un profil du monde l'emporte sur celui d'un compendium.
  */
 async function buildPathProfileIndex() {
   const pathSlugs = new Map() // UUID de voie → slug de voie
-  const profiles = [] // { slug, paths }
+  const profiles = [] // { slug, name, skills, paths }
 
-  const collect = (type, uuid, system) => {
-    if (type === "path" && system?.slug) pathSlugs.set(uuid, system.slug)
-    else if (type === "profile" && system?.slug) profiles.push({ slug: system.slug, paths: system.paths ?? [] })
+  const collect = (entry) => {
+    const system = entry.system
+    if (entry.type === "path" && system?.slug) pathSlugs.set(entry.uuid, system.slug)
+    else if (entry.type === "profile" && system?.slug) {
+      profiles.push({ slug: system.slug, name: entry.name, skills: getProfileSkills(entry), paths: system.paths ?? [] })
+    }
   }
 
-  for (const item of game.items) collect(item.type, item.uuid, item.system)
+  for (const item of game.items) collect(item)
 
   for (const pack of game.packs.filter((p) => p.documentName === "Item")) {
     let entries
     try {
-      entries = await pack.getIndex({ fields: ["type", "system.slug", "system.paths"] })
+      entries = await pack.getIndex({ fields: ["type", "system.slug", "system.paths", `flags.${MODULE_ID}`] })
     } catch (e) {
       continue
     }
-    for (const entry of entries) collect(entry.type, entry.uuid, entry.system)
+    for (const entry of entries) collect(entry)
   }
 
   const index = new Map()
-  for (const { slug, paths } of profiles) {
+  for (const { paths, ...profile } of profiles) {
     for (const uuid of paths) {
       const pathSlug = pathSlugs.get(uuid)
-      if (pathSlug) index.set(pathSlug, slug)
+      if (pathSlug && !index.has(pathSlug)) index.set(pathSlug, profile)
     }
   }
   return index
 }
 
-/** Index construit une seule fois par session (contenu de règles statique). */
+/** Index construit à la demande, puis gardé jusqu'à la modification d'un profil ou d'une voie du monde. */
 function getPathProfileIndex() {
   if (!pathProfileIndexPromise) pathProfileIndexPromise = buildPathProfileIndex()
   return pathProfileIndexPromise
+}
+
+/** Hooks `createItem` / `updateItem` / `deleteItem` : invalide l'index quand un profil ou une voie du monde change. */
+export function invalidatePathProfileIndex(item) {
+  if (!item.parent && ["profile", "path"].includes(item.type)) pathProfileIndexPromise = null
 }
 
 /** Dialogue générique de choix de compétences (checkboxes, nombre imposé), réutilisé pour le choix
@@ -381,6 +417,8 @@ async function promptSkillChoice({ title, hint, candidates, count }) {
   return foundry.applications.api.DialogV2.wait({
     classes: ["co", "cof2-hybrid-choice-dialog"],
     window: { title },
+    // Assez large pour 4 colonnes de compétences (cf. .cof2-hybrid-choice)
+    position: { width: 640 },
     content: `
       <p>${hint}</p>
       <div class="form-group cof2-hybrid-choice">${options}</div>`,
@@ -429,21 +467,20 @@ export async function onCreatePath(item, options, userId) {
   if (!primarySlug) return
 
   const index = await getPathProfileIndex()
-  const ownerSlug = index.get(item.system.slug)
-  if (!ownerSlug || ownerSlug === primarySlug) return
+  const owner = index.get(item.system.slug)
+  if (!owner || owner.slug === primarySlug) return
 
   const existing = actor.getFlag(MODULE_ID, FLAGS.hybridChoices) ?? []
   if (existing.some((e) => e.pathUuid === item.uuid)) return
 
-  const entry = PROFILE_SKILLS[ownerSlug]
-  if (!entry) return
-
   const mastered = getMasteredSkills(actor)
-  const available = entry.full.filter((skillId) => !mastered.has(skillId))
+  const available = owner.skills.filter((skillId) => !mastered.has(skillId))
   if (available.length === 0) return
 
   const count = Math.min(HYBRID_SKILL_COUNT, available.length)
-  const profileLabel = game.i18n.localize(`COF2OPTIONS.profiles.${ownerSlug}`)
+  // Nom traduit pour les profils du Livre des règles, nom de l'item pour un profil personnalisé
+  const labelKey = `COF2OPTIONS.profiles.${owner.slug}`
+  const profileLabel = game.i18n.has(labelKey) ? game.i18n.localize(labelKey) : owner.name
   const chosen = await promptSkillChoice({
     title: game.i18n.localize("COF2OPTIONS.dialogs.hybridChoice.title"),
     hint: game.i18n.format("COF2OPTIONS.dialogs.hybridChoice.hint", { count, profile: profileLabel }),
@@ -459,7 +496,7 @@ export async function onCreatePath(item, options, userId) {
   }
 
   await actor.update({
-    [`flags.${MODULE_ID}.${FLAGS.hybridChoices}`]: [...existing, { pathUuid: item.uuid, profileSlug: ownerSlug, skills: chosen }],
+    [`flags.${MODULE_ID}.${FLAGS.hybridChoices}`]: [...existing, { pathUuid: item.uuid, profileSlug: owner.slug, skills: chosen }],
     [`flags.${MODULE_ID}.${FLAGS.skills}`]: skills,
   })
 }
@@ -496,24 +533,34 @@ export async function onDeletePath(item, options, userId) {
  * compétence. Applique la règle de double maîtrise (profil/hybride + peuple → 2 points de compétence
  * supplémentaires à investir dans la compétence concernée, p.225).
  */
-async function maybeGrantPeopleSkills(actor, pathItem) {
+async function maybeGrantPeopleSkills(actor, pathItem, previous = null) {
   if (pathItem.system.subtype !== "people") return
   if (actor.getFlag(MODULE_ID, FLAGS.peopleGrant)) return
   if ((pathItem.system.rank ?? 0) < 1) return
 
   const pathSlug = pathItem.system.slug
-  const entry = PEOPLE_SKILLS[pathSlug]
+  const entry = getPeopleSkillsEntry(pathItem)
   if (!entry) return
 
   let skills = [...entry.skills]
-  if (entry.freeChoice) {
+  // Choix libres déjà faits (réglage de la voie modifié après coup) : repris s'ils restent valables
+  const previousChosen = (previous?.chosen ?? []).filter((id) => !skills.includes(id))
+  let chosen = []
+  if (entry.freeChoice && previousChosen.length === entry.freeChoice) {
+    chosen = previousChosen
+    skills.push(...chosen)
+  } else if (entry.freeChoice) {
+    const imposed = skills.map((id) => game.i18n.localize(`COF2OPTIONS.skills.${id}`)).join(", ")
     const choice = await promptSkillChoice({
       title: game.i18n.localize("COF2OPTIONS.dialogs.peopleChoice.title"),
-      hint: game.i18n.localize("COF2OPTIONS.dialogs.peopleChoice.hintHuman"),
+      hint: imposed
+        ? game.i18n.format("COF2OPTIONS.dialogs.peopleChoice.hint", { skills: imposed, count: entry.freeChoice })
+        : game.i18n.format("COF2OPTIONS.dialogs.peopleChoice.hintFree", { count: entry.freeChoice }),
       candidates: Object.keys(SKILLS).filter((id) => !skills.includes(id)),
       count: entry.freeChoice,
     })
     if (!choice?.length) return
+    chosen = choice
     skills.push(...choice)
   }
 
@@ -530,18 +577,45 @@ async function maybeGrantPeopleSkills(actor, pathItem) {
   }
 
   await actor.update({
-    [`flags.${MODULE_ID}.${FLAGS.peopleGrant}`]: { pathUuid: pathItem.uuid, slug: pathSlug, skills },
+    [`flags.${MODULE_ID}.${FLAGS.peopleGrant}`]: { pathUuid: pathItem.uuid, slug: pathSlug, skills, chosen },
     [`flags.${MODULE_ID}.${FLAGS.skills}`]: skillsFlag,
   })
 }
 
-/** Hook `updateItem` : détecte le passage au rang 1 d'une voie de peuple (capacités apprises après coup). */
+/**
+ * Retire la maîtrise de peuple accordée par la voie, et les +2 de double maîtrise qui l'accompagnaient
+ * (part `free` du bonus), pour l'accorder de nouveau d'après le réglage modifié de la voie.
+ * @returns {Promise<object|null>} L'ancienne maîtrise de peuple, ou null.
+ */
+async function revokePeopleGrant(actor, pathItem) {
+  const grant = actor.getFlag(MODULE_ID, FLAGS.peopleGrant)
+  if (grant?.pathUuid !== pathItem.uuid) return null
+  const skillsFlag = foundry.utils.deepClone(actor.getFlag(MODULE_ID, FLAGS.skills) ?? {})
+  for (const skillId of grant.skills ?? []) {
+    const current = skillsFlag[skillId]
+    if (!current?.free) continue
+    skillsFlag[skillId] = { ...current, bonus: Math.max((current.bonus ?? 0) - 2, 0), free: current.free - 2 }
+  }
+  await actor.update({
+    [`flags.${MODULE_ID}.${FLAGS.peopleGrant}`]: null,
+    [`flags.${MODULE_ID}.${FLAGS.skills}`]: skillsFlag,
+  })
+  return grant
+}
+
+/**
+ * Hook `updateItem` : détecte le passage au rang 1 d'une voie de peuple (capacités apprises après coup),
+ * et recalcule la maîtrise de peuple quand le MJ modifie les compétences de peuple de la voie du personnage.
+ */
 export async function onUpdatePath(item, changes, options, userId) {
   if (!isSkillSystemEnabled()) return
   if (game.user.id !== userId) return
   const actor = item.parent
   if (item.type !== "path" || actor?.type !== "character") return
-  await maybeGrantPeopleSkills(actor, item)
+  const flagChanges = changes.flags?.[MODULE_ID] ?? {}
+  const reconfigured = [FLAGS.peopleSkills, FLAGS.peopleFreeChoice].some((key) => key in flagChanges)
+  const previous = reconfigured ? await revokePeopleGrant(actor, item) : null
+  await maybeGrantPeopleSkills(actor, item, previous)
 }
 
 // #endregion
@@ -558,7 +632,7 @@ function getOwnCapacity(actor, modifier) {
 }
 
 /**
- * La capacité de rang 1 d'une voie de peuple de `PEOPLE_SKILLS` donne la maîtrise de compétences
+ * La capacité de rang 1 d'une voie de peuple qui a des compétences de peuple (`getPeopleSkillsEntry`) donne la maîtrise de compétences
  * « au lieu d'obtenir un bonus de +3 » (p.225). Ses modifiers de sous-type `skill` (le +3 aux tests de
  * caractéristique, ex. Lumière intérieure : +3 INT et CHA) sont donc ignorés tant que l'option est active.
  * Ses autres effets (vision dans le noir, +1 DEF de l'halfelin…) sont conservés.
@@ -570,7 +644,7 @@ function isReplacedPeopleBonus(actor, modifier) {
 
 function isPeopleRankOneCapacity(actor, capacity) {
   const path = getCapacityPath(actor, capacity)
-  if (path?.system.subtype !== "people" || !PEOPLE_SKILLS[path.system.slug]) return false
+  if (path?.system.subtype !== "people" || !getPeopleSkillsEntry(path)) return false
   return path.system.capacities.indexOf(capacity.uuid) === 0
 }
 

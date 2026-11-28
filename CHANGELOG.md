@@ -1,3 +1,8 @@
+## 0.10.0
+- Profils et peuples personnalisés (Compagnon, créations maison) : compétences maîtrisées à cocher sur la fiche d'un profil, compétences de peuple et nombre de compétences au choix sur la fiche d'une voie de peuple. Les cases reprennent la liste du Livre des règles et la modifier la remplace ; sur la voie de peuple d'un personnage, une modification met à jour sa maîtrise de peuple.
+- Le +3 de la capacité de rang 1 d'une voie de peuple personnalisée est remplacé par la maîtrise, comme pour les peuples du livre.
+- Dialogue de choix d'une compétence de peuple : texte générique (n'est plus réservé à l'Humain).
+
 ## 0.9.1
 - Guide du module mis à jour : section « Capacités et compétences » de la fiche de personnage, limites et écarts.
 - Manifeste : version de co2 vérifiée (2.3.12) et cof2-base en module recommandé.

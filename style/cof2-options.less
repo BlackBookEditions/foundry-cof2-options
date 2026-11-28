@@ -106,10 +106,32 @@
   }
 }
 
+// Fiches profil et voie de peuple : compétences maîtrisées réglables par le MJ
+.cof2-item-skills {
+  // 22 compétences sur 2 lignes de 11
+  .cof2-item-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(11, auto);
+    gap: 0.25em 0.75em;
+
+    .cof2-item-skill {
+      display: flex;
+      align-items: center;
+      gap: 0.35em;
+    }
+  }
+
+  .cof2-people-free-choice {
+    flex: 0 0 30px;
+    width: 30px;
+  }
+}
+
+// Fenêtre de choix de compétences (peuple, voie hybride) : 4 colonnes
 .cof2-hybrid-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25em;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25em 0.75em;
 
   .cof2-hybrid-option {
     display: flex;
