@@ -1,3 +1,6 @@
+## 0.10.1
+- Fiches profil et voie de peuple : le bloc des compétences maîtrisées occupe toute la largeur sous les colonnes, et les compétences s'y répartissent sur autant de colonnes que la largeur le permet (elles débordaient de la fiche et cachaient l'équipement du profil).
+
 ## 0.10.0
 - Profils et peuples personnalisés (Compagnon, créations maison) : compétences maîtrisées à cocher sur la fiche d'un profil, compétences de peuple et nombre de compétences au choix sur la fiche d'une voie de peuple. Les cases reprennent la liste du Livre des règles et la modifier la remplace ; sur la voie de peuple d'un personnage, une modification met à jour sa maîtrise de peuple.
 - Le +3 de la capacité de rang 1 d'une voie de peuple personnalisée est remplacé par la maîtrise, comme pour les peuples du livre.

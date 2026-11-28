@@ -81,9 +81,12 @@
 .cof2-options-skills .cof2-trades-list .cof2-trade.traded .cof2-trade-name {
   font-weight: bold;
 }
+.cof2-item-skills {
+  grid-column: 1 / -1;
+}
 .cof2-item-skills .cof2-item-skills-grid {
   display: grid;
-  grid-template-columns: repeat(11, auto);
+  grid-template-columns: repeat(auto-fill, minmax(10em, 1fr));
   gap: 0.25em 0.75em;
 }
 .cof2-item-skills .cof2-item-skills-grid .cof2-item-skill {

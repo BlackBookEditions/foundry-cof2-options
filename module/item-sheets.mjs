@@ -45,12 +45,21 @@ function wireSkillCheckboxes(container, item, flagKey, editable) {
   )
 }
 
-/** Hook `renderCoProfileSheet` : bloc « Compétences maîtrisées » en fin de colonne droite. */
+/**
+ * Grille des colonnes de l'onglet Détails (`.half-panel` : 3 colonnes pour un profil, 2 pour une voie).
+ * Le bloc y est ajouté sur une ligne pleine largeur, sous les colonnes, pour ne pas élargir l'une d'elles
+ * et repousser l'équipement du profil hors de la fiche.
+ */
+function getSkillsPanel(element) {
+  return element.querySelector('.tab[data-tab="details"] > section.half-panel')
+}
+
+/** Hook `renderCoProfileSheet` : bloc « Compétences maîtrisées » sous les colonnes de l'onglet Détails. */
 export function injectProfileSkills(application, element) {
   if (!isSkillSystemEnabled()) return
   const item = application.document
   if (item?.type !== "profile" || element.querySelector(".cof2-item-skills")) return
-  const panel = element.querySelector("section.panel-right")
+  const panel = getSkillsPanel(element)
   if (!panel) return
 
   const editable = canEdit(application)
@@ -66,12 +75,12 @@ export function injectProfileSkills(application, element) {
   wireSkillCheckboxes(panel.querySelector(".cof2-item-skills"), item, FLAGS.masteredSkills, editable)
 }
 
-/** Hook `renderCoPathSheet` : bloc « Compétences de peuple » pour une voie de peuple. */
+/** Hook `renderCoPathSheet` : bloc « Compétences de peuple » d'une voie de peuple, sous les colonnes de l'onglet Détails. */
 export function injectPeopleSkills(application, element) {
   if (!isSkillSystemEnabled()) return
   const item = application.document
   if (item?.type !== "path" || item.system.subtype !== "people" || element.querySelector(".cof2-item-skills")) return
-  const panel = element.querySelector("section.panel-right")
+  const panel = getSkillsPanel(element)
   if (!panel) return
 
   const editable = canEdit(application)

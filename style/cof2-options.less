@@ -108,10 +108,13 @@
 
 // Fiches profil et voie de peuple : compétences maîtrisées réglables par le MJ
 .cof2-item-skills {
-  // 22 compétences sur 2 lignes de 11
+  // Ligne pleine largeur sous les colonnes de l'onglet Détails (grille `.half-panel` de co2)
+  grid-column: 1 / -1;
+
+  // Autant de colonnes que la largeur de la fiche le permet, retour à la ligne automatique
   .cof2-item-skills-grid {
     display: grid;
-    grid-template-columns: repeat(11, auto);
+    grid-template-columns: repeat(auto-fill, minmax(10em, 1fr));
     gap: 0.25em 0.75em;
 
     .cof2-item-skill {
